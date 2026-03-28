@@ -101,6 +101,27 @@ proxium keys revoke key_3f8a1c2d4e5b6f7a
 # OK
 ```
 
+## Docker
+
+Run proxium as a Docker container that persists across reboots. Secrets are resolved on the host via fnox/rbw and passed as environment variables at container creation time — they never end up in the image.
+
+```sh
+# Build the image
+./cli.sh docker-build
+
+# Resolve secrets, start container, then delete the secrets file
+./cli.sh docker-run
+
+# Stop and remove the container
+./cli.sh docker-stop
+```
+
+The container runs on port 8123 by default. Override with `PROXIUM_PORT`:
+
+```sh
+PROXIUM_PORT=9000 ./cli.sh docker-run
+```
+
 ## Configuration
 
 ### Deployment Modes

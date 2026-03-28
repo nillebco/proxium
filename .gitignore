@@ -1,3 +1,4 @@
 /target
 config.toml
 fnox.toml
+.env.proxium
