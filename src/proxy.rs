@@ -123,7 +123,38 @@ pub async fn handle_request(
     let (mut parts, incoming) = resp.into_parts();
     // Strip upstream Set-Cookie headers — the proxy shouldn't leak upstream cookies
     parts.headers.remove("set-cookie");
-    let resp = Response::from_parts(parts, Body::new(incoming));
+
+    // Scrub leaked secrets from error responses
+    let secret_to_scrub = if status >= 400 {
+        destination
+            .api_key_ref
+            .as_ref()
+            .and_then(|key_ref| secrets::resolve(key_ref).ok())
+    } else {
+        None
+    };
+
+    let body = if let Some(secret) = secret_to_scrub {
+        use http_body_util::BodyExt;
+        match BodyExt::collect(incoming).await {
+            Ok(collected) => {
+                let raw = collected.to_bytes();
+                let body_str = String::from_utf8_lossy(&raw);
+                let scrubbed = body_str.replace(&secret, "[REDACTED]");
+                if parts.headers.contains_key("content-length") {
+                    parts.headers.insert(
+                        "content-length",
+                        scrubbed.len().to_string().parse().unwrap(),
+                    );
+                }
+                Body::from(scrubbed)
+            }
+            Err(_) => Body::empty(),
+        }
+    } else {
+        Body::new(incoming)
+    };
+    let resp = Response::from_parts(parts, body);
 
     // 6. Audit log
     audit::log_request(&identity, destination, method.as_str(), &path_str, status);
